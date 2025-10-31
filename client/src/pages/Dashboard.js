@@ -3,6 +3,18 @@ import Header from '../components/Header';
 import Auth from '../utils/auth';
 import { getTodayActivity, upsertActivity, getFitAuthUrl, fitSync, getActivityRange } from '../utils/API';
 
+function dedupeByDay(arr) {
+  const byDay = new Map();
+  for (const d of (arr || [])) {
+    const key = new Date(d.date).toISOString().slice(0, 10);
+    const prev = byDay.get(key);
+    const curTime = new Date(d.updatedAt || d.createdAt || d.date).getTime();
+    const prevTime = prev ? new Date(prev.updatedAt || prev.createdAt || prev.date).getTime() : -Infinity;
+    if (!prev || curTime > prevTime) byDay.set(key, d);
+  }
+  return Array.from(byDay.values()).sort((a, b) => new Date(a.date) - new Date(b.date));
+}
+
 export default function Dashboard() {
   const [activity, setActivity] = useState({ steps: 0, caloriesBurned: 0, workoutMinutes: 0, waterMl: 0 });
   const [loading, setLoading] = useState(true);
@@ -44,7 +56,7 @@ export default function Dashboard() {
         const res = await getActivityRange(f, t, token);
         if (!res.ok) return;
         const arr = await res.json();
-        setProgress(arr);
+        setProgress(dedupeByDay(arr));
       } catch {}
     })();
   // eslint-disable-next-line
@@ -102,7 +114,10 @@ export default function Dashboard() {
       if (!res.ok) throw new Error('Sync failed');
       await loadToday();
       const r2 = await getActivityRange(f, t, token);
-      if (r2.ok) setProgress(await r2.json());
+      if (r2.ok) {
+        const arr2 = await r2.json();
+        setProgress(dedupeByDay(arr2));
+      }
     } catch (e) { setError(e.message); }
   }
 
